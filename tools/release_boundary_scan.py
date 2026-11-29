@@ -3,6 +3,10 @@
 
 The scanner intentionally asks Git for tracked paths and reads text only from that
 list. It does not enumerate untracked files, access the network, or write files.
+
+The scan always covers the whole Git working tree. The root is resolved through
+Git rather than taken from the current working directory, so starting the scan
+in a subdirectory cannot quietly narrow it to that subtree.
 """
 
 from __future__ import annotations
@@ -96,6 +100,32 @@ class Violation:
     reason: str
 
 
+def _working_tree_root(start: Path) -> Path:
+    """Return the Git working-tree root that contains ``start``.
+
+    Args:
+        start: Directory from which to locate the enclosing working-tree root.
+
+    Returns:
+        Absolute path of the enclosing Git working-tree root.
+
+    Raises:
+        RuntimeError: If Git cannot locate a working-tree root.
+    """
+    completed = subprocess.run(
+        ["git", "-C", str(start), "rev-parse", "--show-toplevel"],
+        check=False,
+        capture_output=True,
+    )
+    if completed.returncode != 0:
+        message = completed.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(message or "Git could not locate a working-tree root.")
+    top_level = completed.stdout.decode("utf-8", errors="replace").strip()
+    if not top_level:
+        raise RuntimeError("Git reported an empty working-tree root.")
+    return Path(top_level)
+
+
 def _tracked_files(root: Path) -> list[Path]:
     """Return repository-relative tracked paths obtained from Git.
 
@@ -143,16 +173,18 @@ def scan_tracked_tree(root: Path | None = None) -> list[Violation]:
     """Inspect only Git-tracked paths and decodable tracked text for boundary issues.
 
     Args:
-        root: Git working-tree root. Uses the current working directory when omitted.
+        root: Directory from which to locate the Git working-tree root. Uses the
+            current working directory when omitted. The scan always covers the
+            whole working tree, even when this directory is a subdirectory of it.
 
     Returns:
         Violations found in tracked paths or tracked UTF-8 text.
 
     Raises:
-        RuntimeError: If the target is not a Git working tree or tracked paths cannot
-            be listed.
+        RuntimeError: If the working-tree root cannot be located or tracked paths
+            cannot be listed.
     """
-    working_root = (root or Path.cwd()).resolve()
+    working_root = _working_tree_root(root if root is not None else Path.cwd())
     violations: list[Violation] = []
     for relative_path in _tracked_files(working_root):
         if relative_path.is_absolute() or ".." in relative_path.parts:
@@ -196,7 +228,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         provide a tracked-file list.
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--root", type=Path, default=Path.cwd(), help="Git working-tree root")
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=None,
+        help=(
+            "Directory from which to locate the Git working-tree root "
+            "(default: the current directory)"
+        ),
+    )
     args = parser.parse_args(argv)
     try:
         violations = scan_tracked_tree(args.root)

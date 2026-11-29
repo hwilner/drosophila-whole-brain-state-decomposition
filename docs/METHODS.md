@@ -12,9 +12,10 @@ A read-only scanner that asks Git for the list of tracked files and checks **onl
 
 - **Path rules.** Tracked paths are rejected if they fall under excluded areas (`data/`, `results/`, `figures/`, `notebooks/`, `archives/`, and similar) or end in data/notebook/archive suffixes (`.csv`, `.npy`, `.pkl`, `.ipynb`, `.zip`, and similar). Absolute paths and paths containing `..` are reported as unsafe. Tracked symbolic links require review.
 - **Text rules.** Decodable tracked text is scanned with regular expressions for network addresses (`https?://`), email addresses, DOI-like identifiers (`10.\d{4,9}/...`), and outcome-style claims. `docs/INTRODUCTION.md`, which legitimately carries the project's verified reference list, is exempted from text scanning.
-- **Exit statuses.** `0` = clean, `1` = violations found (each printed as `path: reason`), `2` = Git could not list tracked files (fail-closed: the scan reports unavailability instead of silently scanning nothing).
+- **Whole-tree scope.** The scan always covers the whole Git working tree. The root is resolved through Git rather than taken from the current directory, so starting the scan in a subdirectory cannot quietly narrow it to that subtree, and the same findings are reported from any directory inside the working tree.
+- **Exit statuses.** `0` = clean, `1` = violations found (each printed as `path: reason`), `2` = Git could not locate the working-tree root or list tracked files (fail-closed: the scan reports unavailability instead of silently scanning nothing).
 
-Covered by `tests/test_release_boundary_scan.py`: safe text accepted; excluded paths and network addresses reported; DOI-like and outcome-style text reported; Git failure surfaced as a `RuntimeError`. Tests patch the Git listing and use temporary directories, so they are fully synthetic.
+Covered by `tests/test_release_boundary_scan.py`: safe text accepted; excluded paths and network addresses reported; DOI-like and outcome-style text reported; Git failures surfaced as a `RuntimeError`; and a scan started in a subdirectory of a temporary Git repository reporting the same findings as a scan started at its root. Tests use temporary directories and throwaway Git repositories, so they are fully synthetic.
 
 ### 2. Fail-closed deserialization (`tools/restricted_pickle_reader.py`)
 

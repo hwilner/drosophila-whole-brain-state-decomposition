@@ -16,6 +16,8 @@ The tree must not contain raw, intermediate, or derived research artifacts; figu
 
 `tools/release_boundary_scan.py` obtains the tracked-file list from Git, checks only those paths, and reads only tracked text files. It does not enumerate untracked files, open local data, access the network, or create artifacts. The check is a safeguard rather than a substitute for owner review.
 
+The scan always covers the **whole** Git working tree. The root is resolved through Git rather than taken from the current directory, so starting the command in a subdirectory reports the same tracked paths, and the same findings, as starting it at the root. A directory that is not inside a Git working tree is reported as unavailable (exit status 2) rather than scanned.
+
 Run it from a Git working tree:
 
 ```bash
