@@ -10,7 +10,41 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tools.release_boundary_scan import scan_tracked_tree
+from tools.release_boundary_scan import (
+    declared_exemptions,
+    scan_tracked_tree,
+    text_rule_labels,
+)
+
+_REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+_EXEMPTION_SECTION_TITLE = "## Documented exemptions"
+
+
+def _documented_exemptions(document: Path) -> list[tuple[str, str, str]]:
+    """Return the rows of the documented-exemption table.
+
+    Args:
+        document: Path of the release-boundary document.
+
+    Returns:
+        One (tracked path, waived rule, rationale) tuple per documented row.
+    """
+    rows: list[tuple[str, str, str]] = []
+    in_section = False
+    for line in document.read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            in_section = line.strip() == _EXEMPTION_SECTION_TITLE
+            continue
+        if not in_section or not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) != 3:
+            continue
+        if cells[0] == "Tracked path" or not cells[0].strip("- "):
+            # Skip the header row and the Markdown table separator.
+            continue
+        rows.append((cells[0].strip("`"), cells[1], cells[2]))
+    return rows
 
 
 def _init_git_repository(root: Path) -> None:
@@ -79,25 +113,6 @@ class ReleaseBoundaryScanTests(unittest.TestCase):
             reasons = [violation.reason for violation in violations]
             self.assertIn("tracked text contains DOI-like identifier", reasons)
             self.assertIn("tracked text contains outcome-style claim", reasons)
-
-    def test_introduction_file_is_exempt_from_text_rules(self) -> None:
-        """The docs/INTRODUCTION.md exemption leaves that file unreported."""
-        with tempfile.TemporaryDirectory() as temporary_directory:
-            root = Path(temporary_directory)
-            _init_git_repository(root)
-            introduction = root / "docs" / "INTRODUCTION.md"
-            introduction.parent.mkdir(parents=True)
-            # The fixture text deliberately matches a text rule; concatenation
-            # keeps the literal pattern out of this test file's tracked text.
-            introduction.write_text(
-                "Project address: " + "http" + "s://example.invalid\n",
-                encoding="utf-8",
-            )
-            with patch(
-                "tools.release_boundary_scan._tracked_files",
-                return_value=[Path("docs/INTRODUCTION.md")],
-            ):
-                self.assertEqual(scan_tracked_tree(root), [])
 
     def test_tracked_symbolic_link_requires_review(self) -> None:
         """A tracked symbolic link is flagged without reading its target."""
@@ -182,6 +197,132 @@ class ReleaseBoundaryScanTests(unittest.TestCase):
             with patch("tools.release_boundary_scan.subprocess.run", side_effect=fake_run):
                 with self.assertRaisesRegex(RuntimeError, "not a repository"):
                     scan_tracked_tree(root)
+
+
+class ExemptionTests(unittest.TestCase):
+    """Verify that each exemption is scoped to one rule and is documented."""
+
+    def test_introduction_file_exemption_covers_only_reference_rules(self) -> None:
+        """A reference list is accepted, and only the reference rules are waived."""
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            _init_git_repository(root)
+            introduction = root / "docs" / "INTRODUCTION.md"
+            introduction.parent.mkdir(parents=True)
+            # The fixture text deliberately matches the two waived rules; the
+            # concatenation keeps the literal patterns out of this test file's
+            # tracked text.
+            introduction.write_text(
+                "Reference " + "http" + "s://example.invalid and "
+                + "10" + ".1234/example\n",
+                encoding="utf-8",
+            )
+            with patch(
+                "tools.release_boundary_scan._tracked_files",
+                return_value=[Path("docs/INTRODUCTION.md")],
+            ):
+                self.assertEqual(scan_tracked_tree(root), [])
+
+    def test_introduction_file_still_reports_email_address(self) -> None:
+        """The email-address rule still applies to the exempted reference file."""
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            _init_git_repository(root)
+            introduction = root / "docs" / "INTRODUCTION.md"
+            introduction.parent.mkdir(parents=True)
+            introduction.write_text(
+                "Contact " + "owner" + "@" + "example.invalid\n",
+                encoding="utf-8",
+            )
+            with patch(
+                "tools.release_boundary_scan._tracked_files",
+                return_value=[Path("docs/INTRODUCTION.md")],
+            ):
+                violations = scan_tracked_tree(root)
+            reasons = [violation.reason for violation in violations]
+            self.assertIn("tracked text contains email address", reasons)
+
+    def test_introduction_file_still_reports_outcome_style_claim(self) -> None:
+        """The outcome-style rule still applies to the exempted reference file."""
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            _init_git_repository(root)
+            introduction = root / "docs" / "INTRODUCTION.md"
+            introduction.parent.mkdir(parents=True)
+            introduction.write_text(
+                "In this " + "study " + "we " + "found a pattern.\n",
+                encoding="utf-8",
+            )
+            with patch(
+                "tools.release_boundary_scan._tracked_files",
+                return_value=[Path("docs/INTRODUCTION.md")],
+            ):
+                violations = scan_tracked_tree(root)
+            reasons = [violation.reason for violation in violations]
+            self.assertIn("tracked text contains outcome-style claim", reasons)
+
+    def test_extended_introduction_exemption_is_scoped_to_the_network_rule(self) -> None:
+        """The extended introduction is exempt from the network rule only."""
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            _init_git_repository(root)
+            extended = root / "docs" / "EXTENDED_INTRODUCTION.md"
+            extended.parent.mkdir(parents=True)
+            extended.write_text(
+                "Reference " + "http" + "s://example.invalid\n",
+                encoding="utf-8",
+            )
+            with patch(
+                "tools.release_boundary_scan._tracked_files",
+                return_value=[Path("docs/EXTENDED_INTRODUCTION.md")],
+            ):
+                self.assertEqual(scan_tracked_tree(root), [])
+            extended.write_text(
+                "Contact " + "owner" + "@" + "example.invalid\n",
+                encoding="utf-8",
+            )
+            with patch(
+                "tools.release_boundary_scan._tracked_files",
+                return_value=[Path("docs/EXTENDED_INTRODUCTION.md")],
+            ):
+                violations = scan_tracked_tree(root)
+            reasons = [violation.reason for violation in violations]
+            self.assertIn("tracked text contains email address", reasons)
+
+    def test_documented_exemptions_match_the_scanner(self) -> None:
+        """Every declared exemption is documented, and every documented one exists.
+
+        The exemption table in the release-boundary document is the reviewable
+        record of the guard's blind spots, so an exemption that is not written
+        down there is a defect, not a detail.
+        """
+        rows = _documented_exemptions(_REPOSITORY_ROOT / "docs" / "RELEASE_BOUNDARY.md")
+        documented = {(path, rule) for path, rule, _ in rows}
+        self.assertEqual(documented, set(declared_exemptions()))
+        for path, rule, rationale in rows:
+            self.assertTrue(
+                rationale,
+                f"the exemption for {path} and {rule} states no rationale",
+            )
+
+    def test_declared_exemptions_reference_real_rules(self) -> None:
+        """Each waived rule names a rule the scanner actually applies."""
+        labels = set(text_rule_labels())
+        for path, rule in declared_exemptions():
+            if rule == "path rules":
+                continue
+            self.assertIn(rule, labels, f"the exemption for {path} names an unknown rule")
+
+    def test_scan_output_reports_the_exempted_path_count(self) -> None:
+        """The command output states how many tracked paths an exemption covers."""
+        completed = subprocess.run(
+            [sys.executable, str(_REPOSITORY_ROOT / "tools" / "release_boundary_scan.py")],
+            cwd=str(_REPOSITORY_ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertIn("tracked path(s) covered by a declared exemption", completed.stdout)
 
 
 class RepositoryRootTests(unittest.TestCase):

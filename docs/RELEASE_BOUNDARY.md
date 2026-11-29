@@ -10,7 +10,20 @@ Permitted material includes a high-level project description, qualitative outcom
 
 ## Excluded material
 
-The tree must not contain raw, intermediate, or derived research artifacts; figures or figure specifications; downloaded files; archives; notebooks; third-party source material; external metadata; access or activity logs; internal indexes; data-dependent tests; or tests that write to repository data, result, figure, download, archive, or output locations.
+The tree must not contain raw, intermediate, or derived research artifacts; figures or figure specifications; downloaded files; archives; notebooks; third-party source material; external metadata; access or activity logs; internal indexes; data-dependent tests; or tests that write to repository data, result, figure, download, archive, or output locations. These exclusions apply to the whole tree except for the documented exemptions listed below.
+
+## Documented exemptions
+
+The scanner waives a specific rule for a specific tracked path. Every waiver is scoped to the rules it needs, so a file that is exempt from one check is still subject to every other check: no exemption disables the whole rule set for a file. The scanner prints how many tracked paths a waiver covers on every run, so the size of the blind spot stays visible in the command output.
+
+| Tracked path | Waived rule | Rationale |
+|---|---|---|
+| `docs/INTRODUCTION.md` | network address | The file carries the project's verified reference list. |
+| `docs/INTRODUCTION.md` | DOI-like identifier | The same reference list carries citation identifiers. |
+| `docs/EXTENDED_INTRODUCTION.md` | network address | The file carries a verified reference list. |
+| `docs/figures/` | path rules | Owner-approved generated conceptual illustrations. The tracked schematic carries no research output, measurement, or result. |
+
+No other tracked path is exempt. A file that is added to the tree later is subject to every rule unless an owner-approved waiver is added to the table above and to the scanner at the same time.
 
 ## Boundary check
 
