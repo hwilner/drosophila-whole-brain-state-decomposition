@@ -11,10 +11,11 @@ These items exist in the repository today and are covered by synthetic tests.
 A read-only scanner that asks Git for the list of tracked files and checks **only those paths**. It never enumerates untracked files, never touches the network, and never writes anything.
 
 - **Path rules.** Tracked paths are rejected if they fall under excluded areas (`data/`, `results/`, `figures/`, `notebooks/`, `archives/`, and similar) or end in data/notebook/archive suffixes (`.csv`, `.npy`, `.pkl`, `.ipynb`, `.zip`, and similar). Absolute paths and paths containing `..` are reported as unsafe. Tracked symbolic links require review.
-- **Text rules.** Decodable tracked text is scanned with regular expressions for network addresses (`https?://`), email addresses, DOI-like identifiers (`10.\d{4,9}/...`), and outcome-style claims. `docs/INTRODUCTION.md`, which legitimately carries the project's verified reference list, is exempted from text scanning.
-- **Exit statuses.** `0` = clean, `1` = violations found (each printed as `path: reason`), `2` = Git could not list tracked files (fail-closed: the scan reports unavailability instead of silently scanning nothing).
+- **Text rules.** Decodable tracked text is scanned with regular expressions for network addresses (`https?://`), email addresses, DOI-like identifiers (`10.\d{4,9}/...`), and outcome-style claims. Exemptions are scoped to the rules they need, so no exemption disables the whole rule set for a file: `docs/INTRODUCTION.md`, which legitimately carries the project's verified reference list, is exempt only from the network-address and DOI-like-identifier rules, and `docs/EXTENDED_INTRODUCTION.md` only from the network-address rule. The email-address and outcome-style-claim rules apply to both files. `docs/RELEASE_BOUNDARY.md` lists every exemption with its rationale, and the scanner prints how many tracked paths an exemption covers.
+- **Whole-tree scope.** The scan always covers the whole Git working tree. The root is resolved through Git rather than taken from the current directory, so starting the scan in a subdirectory cannot quietly narrow it to that subtree, and the same findings are reported from any directory inside the working tree.
+- **Exit statuses.** `0` = clean, `1` = violations found (each printed as `path: reason`), `2` = Git could not locate the working-tree root or list tracked files (fail-closed: the scan reports unavailability instead of silently scanning nothing).
 
-Covered by `tests/test_release_boundary_scan.py`: safe text accepted; excluded paths and network addresses reported; DOI-like and outcome-style text reported; Git failure surfaced as a `RuntimeError`. Tests patch the Git listing and use temporary directories, so they are fully synthetic.
+Covered by `tests/test_release_boundary_scan.py`: safe text accepted; excluded paths and network addresses reported; DOI-like and outcome-style text reported; Git failures surfaced as a `RuntimeError`; and a scan started in a subdirectory of a temporary Git repository reporting the same findings as a scan started at its root. The exemption tests show that an exempted file is still checked by every rule it is not exempt from, that each declared exemption is listed in `docs/RELEASE_BOUNDARY.md`, and that the command output reports how many tracked paths an exemption covers. Tests use temporary directories and throwaway Git repositories, so they are fully synthetic.
 
 ### 2. Fail-closed deserialization (`tools/restricted_pickle_reader.py`)
 
@@ -30,11 +31,10 @@ Covered by `tests/test_restricted_pickle_reader.py`: a synthetic basic structure
 
 These directions are open issues or documented gaps — none are implemented yet, and each has a stated boundary.
 
-- **Synthetic edge-case tests for the scanner** (issues #4 superseded; #9, #10, #11 open): symbolic-link review, unsafe tracked relative paths, and builtins-global rejection. The scanner already *detects* these; what is missing is dedicated synthetic regression tests.
-- **Introduction-file exemption test** (issue #8): the `docs/INTRODUCTION.md` text-scan exemption in `scan_tracked_tree` has no dedicated test.
-- **Wording clarifications** (issues #12, #13, #14): release-scanner exit-status handling, the held-out interpretation limit, and descriptive link text.
+- **Synthetic edge-case tests for the scanner** (issue #11 open; issues #4, #9, and #10 are closed): a builtins-global rejection test. The scanner already *detects* the case; what is missing is a dedicated synthetic regression test. An open pull request (#21) proposes that test.
+- **Wording clarifications** (issue #14 open; issues #12 and #13 are closed): descriptive link text. Release-scanner exit-status handling and the held-out interpretation limit are closed.
 - **Integration reviews** (issues #15, #16, both blocked): integrating new release-scanner synthetic tests and the public documentation boundary review.
-- **Scientific-owner gate** (issue #17): planning the owner-approval gate for any future data-dependent work. Per [Methods scope](METHODS_SCOPE.md), any future implementation must remain data-free until the owner approves a separately governed input interface.
+- **Scientific-owner gate** (issues #17, #19, and #20 open): planning the owner-approval gate for any future data-dependent work, and drafting the owner-gate and data-boundary outline and the required elements for any approved future plan. Per [Methods scope](METHODS_SCOPE.md), any future implementation must remain data-free until the owner approves a separately governed input interface.
 
 ## Design decisions and why
 
@@ -46,7 +46,7 @@ These directions are open issues or documented gaps — none are implemented yet
 
 **Routes kept separate.** The two completed analyses are never pooled, because they answer different questions with different designs; pooling would manufacture a synthetic consensus neither route supports.
 
-**Undecided: extending the text-scan exemption list.** Currently only `docs/INTRODUCTION.md` is exempt, so any new doc containing reference URLs (including this one) is flagged for review. Two options: (a) keep one exempt file and require owner review for each new reference-bearing doc — maximally conservative; (b) generalize the exemption to a declared list of reference-bearing docs — less friction, but weaker default. *Selection rule: choose (a) until the owner explicitly approves a list; do not widen exemptions unilaterally.*
+**Undecided: extending the text-scan exemption list.** Exemptions are declared in one place and each is scoped to the rules it needs, so a new doc containing reference URLs is still flagged for review unless the owner approves a further entry. Two options: (a) keep the current small set and require owner review for each new reference-bearing doc — maximally conservative; (b) generalize the exemption to a declared list of reference-bearing docs — less friction, but weaker default. *Selection rule: choose (a) until the owner explicitly approves a list; do not widen exemptions unilaterally.*
 
 **Undecided: doctest vs. unittest for new checks.** The repo standardizes on `unittest` with `python -m unittest discover -s tests -v`. New contributors should follow that convention unless the owner approves a pytest migration; consistency of the validation command in the README outranks individual preference.
 
@@ -95,4 +95,4 @@ flowchart TB
 
 ## How to start contributing
 
-Pick an open `good first issue` (currently #8–#14), read the matching source file and its tests, write the smallest change that closes the gap, and verify both validation commands pass. For anything touching the release boundary or future data-dependent work, leave the decision to the project owner (issue #17) rather than expanding scope unilaterally.
+Pick an open `good first issue` (currently #11 and #14), read the matching source file and its tests, write the smallest change that closes the gap, and verify both validation commands pass. For anything touching the release boundary or future data-dependent work, leave the decision to the project owner (issue #17) rather than expanding scope unilaterally.

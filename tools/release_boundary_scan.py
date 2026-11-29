@@ -3,6 +3,10 @@
 
 The scanner intentionally asks Git for tracked paths and reads text only from that
 list. It does not enumerate untracked files, access the network, or write files.
+
+The scan always covers the whole Git working tree. The root is resolved through
+Git rather than taken from the current working directory, so starting the scan
+in a subdirectory cannot quietly narrow it to that subtree.
 """
 
 from __future__ import annotations
@@ -82,6 +86,24 @@ _TEXT_RULES = (
     ),
 )
 
+# Exemptions are declared once, scoped to the single rule (or rules) each one
+# needs. A file that is exempt from one check stays subject to every other
+# check, so an exemption can never silently disable the whole rule set for a
+# file. Every entry here is listed in docs/RELEASE_BOUNDARY.md.
+_TEXT_RULE_EXEMPTIONS: dict[str, tuple[str, ...]] = {
+    # The project reference list carries verified links and citation
+    # identifiers, so those two rules are waived; every other rule still
+    # applies to the file.
+    "docs/INTRODUCTION.md": ("network address", "DOI-like identifier"),
+    "docs/EXTENDED_INTRODUCTION.md": ("network address",),
+}
+_PATH_EXEMPTIONS: dict[str, str] = {
+    # Owner-approved generated conceptual illustrations. The tracked schematic
+    # carries no research output, measurement, or result.
+    "docs/figures/": "owner-approved generated conceptual illustrations",
+}
+_PATH_RULE_LABEL = "path rules"
+
 
 @dataclass(frozen=True)
 class Violation:
@@ -94,6 +116,45 @@ class Violation:
 
     path: Path
     reason: str
+
+
+@dataclass(frozen=True)
+class ScanResult:
+    """Describe the outcome of one scan of a Git working tree.
+
+    Attributes:
+        violations: Items that require owner review.
+        exempted_paths: Tracked paths covered by at least one declared exemption.
+    """
+
+    violations: list[Violation]
+    exempted_paths: list[Path]
+
+
+def _working_tree_root(start: Path) -> Path:
+    """Return the Git working-tree root that contains ``start``.
+
+    Args:
+        start: Directory from which to locate the enclosing working-tree root.
+
+    Returns:
+        Absolute path of the enclosing Git working-tree root.
+
+    Raises:
+        RuntimeError: If Git cannot locate a working-tree root.
+    """
+    completed = subprocess.run(
+        ["git", "-C", str(start), "rev-parse", "--show-toplevel"],
+        check=False,
+        capture_output=True,
+    )
+    if completed.returncode != 0:
+        message = completed.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(message or "Git could not locate a working-tree root.")
+    top_level = completed.stdout.decode("utf-8", errors="replace").strip()
+    if not top_level:
+        raise RuntimeError("Git reported an empty working-tree root.")
+    return Path(top_level)
 
 
 def _tracked_files(root: Path) -> list[Path]:
@@ -119,6 +180,61 @@ def _tracked_files(root: Path) -> list[Path]:
     return [Path(item) for item in completed.stdout.decode("utf-8").split("\0") if item]
 
 
+def declared_exemptions() -> tuple[tuple[str, str], ...]:
+    """Return every declared exemption as a (tracked path, waived rule) pair.
+
+    Returns:
+        One pair per declared exemption, in declaration order.
+    """
+    pairs = [
+        (path, rule)
+        for path, rules in _TEXT_RULE_EXEMPTIONS.items()
+        for rule in rules
+    ]
+    pairs.extend((prefix, _PATH_RULE_LABEL) for prefix in _PATH_EXEMPTIONS)
+    return tuple(pairs)
+
+
+def text_rule_labels() -> tuple[str, ...]:
+    """Return the labels of the text rules the scanner applies.
+
+    Returns:
+        One label per text rule, in application order.
+    """
+    return tuple(label for label, _ in _TEXT_RULES)
+
+
+def _exemptions_for(relative_path: Path) -> tuple[str, ...]:
+    """Return the labels of the rules waived for one tracked path.
+
+    Args:
+        relative_path: A repository-relative tracked path.
+
+    Returns:
+        The waived rule labels, empty when the path has no exemption.
+    """
+    waived = list(_TEXT_RULE_EXEMPTIONS.get(relative_path.as_posix(), ()))
+    normalized = relative_path.as_posix().lower()
+    if any(normalized.startswith(prefix) for prefix in _PATH_EXEMPTIONS):
+        waived.append(_PATH_RULE_LABEL)
+    return tuple(waived)
+
+
+def _text_rules_for(relative_path: Path) -> tuple[tuple[str, re.Pattern[str]], ...]:
+    """Return the text rules that apply to one tracked path.
+
+    Args:
+        relative_path: A repository-relative tracked path.
+
+    Returns:
+        The text rules that are not waived for that path.
+    """
+    waived = set(_TEXT_RULE_EXEMPTIONS.get(relative_path.as_posix(), ()))
+    if not waived:
+        return _TEXT_RULES
+    return tuple(rule for rule in _TEXT_RULES if rule[0] not in waived)
+
+
 def _path_reason(relative_path: Path) -> str | None:
     """Return a release-boundary concern for a tracked path, if present.
 
@@ -129,8 +245,8 @@ def _path_reason(relative_path: Path) -> str | None:
         A reason string when the path is excluded, otherwise ``None``.
     """
     normalized = relative_path.as_posix().lower()
-    if normalized.startswith("docs/figures/"):
-        # Owner-approved exemption: generated illustrations in docs/figures/.
+    if any(normalized.startswith(prefix) for prefix in _PATH_EXEMPTIONS):
+        # Owner-approved exemption: generated conceptual illustrations.
         return None
     if any(part in normalized for part in _BLOCKED_PATH_PARTS):
         return "path is within an excluded local-material area"
@@ -139,25 +255,30 @@ def _path_reason(relative_path: Path) -> str | None:
     return None
 
 
-def scan_tracked_tree(root: Path | None = None) -> list[Violation]:
-    """Inspect only Git-tracked paths and decodable tracked text for boundary issues.
+def scan_repository(root: Path | None = None) -> ScanResult:
+    """Scan a Git working tree and report both findings and waived paths.
 
     Args:
-        root: Git working-tree root. Uses the current working directory when omitted.
+        root: Directory from which to locate the Git working-tree root. Uses the
+            current working directory when omitted. The scan always covers the
+            whole working tree, even when this directory is a subdirectory of it.
 
     Returns:
-        Violations found in tracked paths or tracked UTF-8 text.
+        The violations found and the tracked paths covered by a declared exemption.
 
     Raises:
-        RuntimeError: If the target is not a Git working tree or tracked paths cannot
-            be listed.
+        RuntimeError: If the working-tree root cannot be located or tracked paths
+            cannot be listed.
     """
-    working_root = (root or Path.cwd()).resolve()
+    working_root = _working_tree_root(root if root is not None else Path.cwd())
     violations: list[Violation] = []
+    exempted_paths: list[Path] = []
     for relative_path in _tracked_files(working_root):
         if relative_path.is_absolute() or ".." in relative_path.parts:
             violations.append(Violation(relative_path, "tracked path is not safely relative"))
             continue
+        if _exemptions_for(relative_path):
+            exempted_paths.append(relative_path)
         path_reason = _path_reason(relative_path)
         if path_reason:
             violations.append(Violation(relative_path, path_reason))
@@ -167,22 +288,32 @@ def scan_tracked_tree(root: Path | None = None) -> list[Violation]:
             continue
         if not absolute_path.is_file():
             continue
-        if relative_path == Path("docs/INTRODUCTION.md"):
-            continue
         try:
             text = absolute_path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        rules = _TEXT_RULES
-        if relative_path == Path("docs/EXTENDED_INTRODUCTION.md"):
-            # Owner-approved exemption: docs/EXTENDED_INTRODUCTION.md is exempt
-            # from the network-address (URL) rule only; all other text rules
-            # still apply to this file.
-            rules = tuple(rule for rule in _TEXT_RULES if rule[0] != "network address")
-        for label, pattern in rules:
+        for label, pattern in _text_rules_for(relative_path):
             if pattern.search(text):
                 violations.append(Violation(relative_path, f"tracked text contains {label}"))
-    return violations
+    return ScanResult(violations=violations, exempted_paths=exempted_paths)
+
+
+def scan_tracked_tree(root: Path | None = None) -> list[Violation]:
+    """Inspect only Git-tracked paths and decodable tracked text for boundary issues.
+
+    Args:
+        root: Directory from which to locate the Git working-tree root. Uses the
+            current working directory when omitted. The scan always covers the
+            whole working tree, even when this directory is a subdirectory of it.
+
+    Returns:
+        Violations found in tracked paths or tracked UTF-8 text.
+
+    Raises:
+        RuntimeError: If the working-tree root cannot be located or tracked paths
+            cannot be listed.
+    """
+    return scan_repository(root).violations
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -193,22 +324,36 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     Returns:
         Zero when no violations are found; one for violations; two when Git cannot
-        provide a tracked-file list.
+        locate the working-tree root or provide a tracked-file list.
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--root", type=Path, default=Path.cwd(), help="Git working-tree root")
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=None,
+        help=(
+            "Directory from which to locate the Git working-tree root "
+            "(default: the current directory)"
+        ),
+    )
     args = parser.parse_args(argv)
     try:
-        violations = scan_tracked_tree(args.root)
+        result = scan_repository(args.root)
     except RuntimeError as error:
         print(f"release-boundary scan unavailable: {error}", file=sys.stderr)
         return 2
-    if not violations:
+    if result.violations:
+        for violation in result.violations:
+            print(f"{violation.path}: {violation.reason}")
+    else:
         print("release-boundary scan: no tracked-path or tracked-text concerns found")
-        return 0
-    for violation in violations:
-        print(f"{violation.path}: {violation.reason}")
-    return 1
+    # Report the size of the declared exemptions so that the blind spot they
+    # create stays visible in the command output.
+    print(
+        f"release-boundary scan: {len(result.exempted_paths)} tracked path(s) "
+        "covered by a declared exemption"
+    )
+    return 1 if result.violations else 0
 
 
 if __name__ == "__main__":

@@ -1,28 +1,27 @@
 # Results
 
-**Generated 2026-11-02 by executing this repository's own test suite against the
-current `main`.**
+**A software-verification record. Each row of the table below is one execution of
+this repository's own checks against a named commit. No scientific result, and
+no research finding, is recorded in this file.**
 
-## Verification run
+## Verification runs
 
-| Metric | Value |
-|---|---|
-| Tests passed | **9** |
-| Tests failed | 0 |
-| Errors | 0 |
-| Skipped | 0 |
-| Wall clock | 0.8 s |
-| Environment | Python 3.11, CPU-only, no GPU |
+| Date | Commit | Scope | Outcome | Environment |
+|---|---|---|---|---|
+| 2026-11-02 | `95bc32a` | Synthetic test suite | 9 passed, 0 failed, 0 errors, 0 skipped, 0.8 s | Python 3.11, CPU-only, no GPU |
 
-Reproduce with:
+Reproduce the current state with the validation commands documented in the
+README:
 
 ```bash
-PYTHONPATH=$PWD:$PWD/src pytest -q
+python3 -m unittest discover -s tests -v
+python3 tools/release_boundary_scan.py
 ```
 
 ## What this establishes
 
-- The code imports cleanly and **9 tests pass with 0 failures**.
+- The code imports cleanly, and the synthetic test suite passes with no failures.
+- The exact counts of each execution are in the table above.
 - That is real evidence, and it is the kind of evidence this project previously
   lacked.
 
@@ -50,5 +49,11 @@ Recorded explicitly, so they are not mistaken for successes:
 ## Reproducing
 
 ```bash
-PYTHONPATH=$PWD:$PWD/src pytest -q
+python3 -m unittest discover -s tests -v
+python3 tools/release_boundary_scan.py
 ```
+
+The command previously recorded here was `PYTHONPATH=$PWD:$PWD/src pytest -q`.
+It could not run in a clean checkout: this repository declares no dependency on
+`pytest`, and it has no `src/` directory. The standard-library `unittest`
+command above is the validation command documented in the README.

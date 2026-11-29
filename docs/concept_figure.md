@@ -1,11 +1,11 @@
 # Concept Figure: From a Brain-Wide Movie to Components and Honest Prediction
 
-This file is the tracked, text-only stand-in for the repository's concept
-figure. The public release boundary does not permit image files or figure
-directories in the tracked tree (see `tools/release_boundary_scan.py` and
-[RELEASE_BOUNDARY.md](RELEASE_BOUNDARY.md)), so the figure is expressed here
-as a Mermaid diagram that any Markdown viewer with Mermaid support renders
-automatically.
+This file is the tracked, text-only source for the repository's concept
+figure. The tracked illustration under `docs/figures/` is an owner-approved
+exemption to the path rules, listed with its rationale in the documented
+exemptions of [RELEASE_BOUNDARY.md](RELEASE_BOUNDARY.md), so the same diagram
+is kept here as Mermaid source that any Markdown viewer with Mermaid support
+renders automatically, without requiring the image file.
 
 **Caption:** The analysis shape this repository documents. A behaving fly is
 recorded brain-wide while behavioral signals are measured; the huge
