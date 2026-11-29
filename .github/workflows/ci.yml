@@ -1,0 +1,34 @@
+name: checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run the synthetic test suite
+        run: python -m unittest discover -s tests -v
+      - name: Run the release-boundary scanner
+        run: |
+          status=0
+          python tools/release_boundary_scan.py || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Release-boundary scan exit status ${status}: 1 marks items that require owner review, 2 marks a scan that could not run."
+            exit "$status"
+          fi

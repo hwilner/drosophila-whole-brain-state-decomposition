@@ -31,11 +31,10 @@ Covered by `tests/test_restricted_pickle_reader.py`: a synthetic basic structure
 
 These directions are open issues or documented gaps — none are implemented yet, and each has a stated boundary.
 
-- **Synthetic edge-case tests for the scanner** (issues #4 superseded; #9, #10, #11 open): symbolic-link review, unsafe tracked relative paths, and builtins-global rejection. The scanner already *detects* these; what is missing is dedicated synthetic regression tests.
-- **Introduction-file exemption test** (issue #8): the `docs/INTRODUCTION.md` text-scan exemption in `scan_tracked_tree` has no dedicated test.
-- **Wording clarifications** (issues #12, #13, #14): release-scanner exit-status handling, the held-out interpretation limit, and descriptive link text.
+- **Synthetic edge-case tests for the scanner** (issue #11 open; issues #4, #9, and #10 are closed): a builtins-global rejection test. The scanner already *detects* the case; what is missing is a dedicated synthetic regression test. An open pull request (#21) proposes that test.
+- **Wording clarifications** (issue #14 open; issues #12 and #13 are closed): descriptive link text. Release-scanner exit-status handling and the held-out interpretation limit are closed.
 - **Integration reviews** (issues #15, #16, both blocked): integrating new release-scanner synthetic tests and the public documentation boundary review.
-- **Scientific-owner gate** (issue #17): planning the owner-approval gate for any future data-dependent work. Per [Methods scope](METHODS_SCOPE.md), any future implementation must remain data-free until the owner approves a separately governed input interface.
+- **Scientific-owner gate** (issues #17, #19, and #20 open): planning the owner-approval gate for any future data-dependent work, and drafting the owner-gate and data-boundary outline and the required elements for any approved future plan. Per [Methods scope](METHODS_SCOPE.md), any future implementation must remain data-free until the owner approves a separately governed input interface.
 
 ## Design decisions and why
 
@@ -96,4 +95,4 @@ flowchart TB
 
 ## How to start contributing
 
-Pick an open `good first issue` (currently #8–#14), read the matching source file and its tests, write the smallest change that closes the gap, and verify both validation commands pass. For anything touching the release boundary or future data-dependent work, leave the decision to the project owner (issue #17) rather than expanding scope unilaterally.
+Pick an open `good first issue` (currently #11 and #14), read the matching source file and its tests, write the smallest change that closes the gap, and verify both validation commands pass. For anything touching the release boundary or future data-dependent work, leave the decision to the project owner (issue #17) rather than expanding scope unilaterally.

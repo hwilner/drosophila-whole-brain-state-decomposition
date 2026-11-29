@@ -6,7 +6,7 @@
 
 ![Concept figure: whole-brain activity is decomposed into a few latent state components, and behavior measurements are tested for predicting those states on held-out recordings](figures/01-concept-schematic.png)
 
-*Figure 1: Whole-brain activity is decomposed into a few latent state components, and behavior measurements are tested for predicting those states on held-out recordings. (Editable Mermaid source: [figures/concept_figure.md](figures/concept_figure.md).)*
+*Figure 1: Whole-brain activity is decomposed into a few latent state components, and behavior measurements are tested for predicting those states on held-out recordings. (Editable Mermaid source: [concept_figure.md](concept_figure.md).)*
 
 ## A concept ladder: from a fly to a carefully limited question
 
