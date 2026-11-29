@@ -9,6 +9,15 @@ no research finding, is recorded in this file.**
 | Date | Commit | Scope | Outcome | Environment |
 |---|---|---|---|---|
 | 2026-11-02 | `95bc32a` | Synthetic test suite | 9 passed, 0 failed, 0 errors, 0 skipped, 0.8 s | Python 3.11, CPU-only, no GPU |
+| 2026-11-29 | `0da2ea1` | Synthetic test suite and release-boundary scanner, in a fresh clone of `main` | 19 passed, 0 failed, 0 errors, 0 skipped; the scanner reported no concerns and 3 tracked path(s) covered by a declared exemption | Python 3.11, CPU-only, no GPU |
+| 2026-11-29 | `0da2ea1` | Continuous integration run 46235533369: the same two commands, on Python 3.10, 3.11, and 3.12 | 3 of 3 legs succeeded, each running both the test suite and the scanner | GitHub Actions, ubuntu-latest |
+
+The 2026-11-29 rows were executed against the merged `main` commit `0da2ea1`.
+The local row was produced in a fresh clone of that commit, using only the
+standard library. The continuous-integration workflow that produced the other
+row was added by the same work, so it was not available to the 2026-11-02 row.
+No row covers any research claim: see the sections below for what these
+executions do not establish.
 
 Reproduce the current state with the validation commands documented in the
 README:
